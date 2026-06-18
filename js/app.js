@@ -7,6 +7,51 @@ function desbloquearNivel(idSeccion) {
     document.getElementById(idSeccion).classList.remove('nivel-bloqueado');
 }
 
+function actualizarBarra(barra, porcentaje) {
+    const valor = Math.max(0, Math.min(100, Math.round(porcentaje)));
+    barra.style.width = valor + '%';
+    barra.textContent = valor + '%';
+    barra.setAttribute('aria-valuenow', valor);
+}
+
+function detenerCamaraActual() {
+    if (streamCamara) {
+        streamCamara.getTracks().forEach(track => track.stop());
+        streamCamara = null;
+    }
+}
+
+function obtenerMensajeErrorCamara(error) {
+    if (!error || !error.name) {
+        return "Error: no se pudo acceder a la cámara.";
+    }
+
+    switch (error.name) {
+        case 'NotAllowedError':
+        case 'PermissionDeniedError':
+        case 'SecurityError':
+            return "Error: permiso de cámara denegado. Debes permitir el acceso a la cámara para continuar.";
+
+        case 'NotFoundError':
+        case 'DevicesNotFoundError':
+            return "Error: cámara no encontrada. El dispositivo no tiene cámara disponible o no fue detectada.";
+
+        case 'NotReadableError':
+        case 'TrackStartError':
+            return "Error: la cámara está ocupada o no se puede leer. Cierra otras aplicaciones que estén usando la cámara.";
+
+        case 'OverconstrainedError':
+        case 'ConstraintNotSatisfiedError':
+            return "Error: la cámara no cumple con la configuración solicitada.";
+
+        case 'TypeError':
+            return "Error: solicitud de cámara inválida. Recuerda ejecutar el proyecto en HTTPS o localhost.";
+
+        default:
+            return "Error: no se pudo acceder a la cámara. Detalle técnico: " + error.name;
+    }
+}
+
 document.getElementById('btn-n1-ubicar').addEventListener('click', function() {
     const txtError = document.getElementById('alert-n1-error');
     const contenedorDatos = document.getElementById('wrapper-n1-datos');
@@ -114,6 +159,7 @@ document.getElementById('btn-n3-camara').addEventListener('click', function() {
     const txtError = document.getElementById('alert-n3-error');
 
     txtError.classList.add('d-none');
+    txtError.textContent = "";
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         txtError.textContent = "Cámara no soportada en este entorno web.";
@@ -121,34 +167,56 @@ document.getElementById('btn-n3-camara').addEventListener('click', function() {
         return;
     }
 
+    detenerCamaraActual();
+
     navigator.mediaDevices.getUserMedia({ video: true })
         .then(function(stream) {
             streamCamara = stream;
             video.srcObject = stream;
+            video.setAttribute('playsinline', 'true');
             video.classList.remove('d-none');
             btnCapturar.classList.remove('d-none');
+            video.play().catch(function() {});
         })
-        .catch(function() {
-            txtError.textContent = "Permiso de cámara denegado o hardware ocupado.";
+        .catch(function(error) {
+            txtError.textContent = obtenerMensajeErrorCamara(error);
             txtError.classList.remove('d-none');
+            video.classList.add('d-none');
+            btnCapturar.classList.add('d-none');
         });
 });
 
 document.getElementById('btn-n3-capturar').addEventListener('click', function() {
+    const btnCapturar = this;
     const video = document.getElementById('video-n3');
     const canvas = document.getElementById('canvas-n3-foto');
     const imgPreview = document.getElementById('img-n3-guardada');
     const lblTitulo = document.getElementById('titulo-n3-preview');
     const btnAvanzar = document.getElementById('btn-n3-avanzar');
 
+    if (!video.srcObject) {
+        alert("Primero debes inicializar la cámara.");
+        return;
+    }
+
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+        alert("La cámara aún se está cargando. Espera un momento e intenta capturar de nuevo.");
+        return;
+    }
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    
+
     const dataURL = canvas.toDataURL('image/png');
 
     try {
         localStorage.setItem('evidencia_explorador', dataURL);
-    } catch(e) {}
+    } catch(e) {
+        console.warn("No se pudo guardar la imagen en localStorage:", e);
+    }
 
     imgPreview.src = dataURL;
     imgPreview.classList.remove('d-none');
@@ -157,7 +225,12 @@ document.getElementById('btn-n3-capturar').addEventListener('click', function() 
 
     if (streamCamara) {
         streamCamara.getTracks().forEach(track => track.stop());
+        streamCamara = null;
     }
+
+    video.classList.add('d-none');
+
+    btnCapturar.classList.add('d-none');
 });
 
 document.getElementById('btn-n3-avanzar').addEventListener('click', function() {
@@ -170,10 +243,14 @@ document.getElementById('btn-n4-procesar').addEventListener('click', function() 
     const wrapperProgreso = document.getElementById('wrapper-n4-progreso');
     const barra = document.getElementById('barra-n4');
     
-    boton.classList.add('disabled');
+    boton.disabled = true;
     wrapperProgreso.classList.remove('d-none');
+    document.getElementById('card-n4-resultados').classList.add('d-none');
+    document.getElementById('btn-n4-avanzar').classList.add('d-none');
+    actualizarBarra(barra, 0);
 
     const datosSimulados = [];
+    
     for (let i = 0; i < 20000; i++) {
         datosSimulados.push({
             temperatura: Math.random() * (40 - 15) + 15,
@@ -181,17 +258,7 @@ document.getElementById('btn-n4-procesar').addEventListener('click', function() 
         });
     }
 
-    let porcentaje = 0;
-    const intervalo = setInterval(function() {
-        porcentaje += 10;
-        barra.style.width = porcentaje + '%';
-        barra.textContent = porcentaje + '%';
-        
-        if (porcentaje >= 100) {
-            clearInterval(intervalo);
-            miWorker.postMessage({ tipo: 'nivel4', datos: datosSimulados });
-        }
-    }, 80);
+    miWorker.postMessage({ tipo: 'nivel4', datos: datosSimulados });
 });
 
 document.getElementById('btn-n4-avanzar').addEventListener('click', function() {
@@ -207,8 +274,12 @@ document.getElementById('btn-5-simular').addEventListener('click', function() {
     const wrapperProgreso = document.getElementById('wrapper-n5-progreso');
     const barra = document.getElementById('barra-n5');
     
-    boton.classList.add('disabled');
+    boton.disabled = true;
     wrapperProgreso.classList.remove('d-none');
+    document.getElementById('card-n5-resultados').classList.add('d-none');
+    document.getElementById('btn-n5-exportar').classList.add('d-none');
+    document.getElementById('alert-n5-exito').classList.add('d-none');
+    actualizarBarra(barra, 0);
 
     const datosSimulados = [];
     
@@ -216,7 +287,7 @@ document.getElementById('btn-5-simular').addEventListener('click', function() {
         datosSimulados.push({
             temperatura: Math.random() * (45 - (-15)) + (-15),
             humedad: Math.random() * (100 - (-10)) + (-10),
-            presion: Math.random() * (1040 - 940) + 940
+            presion: Math.random() * (1040 - (-50)) + (-50)
         });
     }
     
@@ -229,24 +300,25 @@ document.getElementById('btn-5-simular').addEventListener('click', function() {
     }
 
     datosGlobalesNivel5 = datosSimulados;
-
-    let porcentaje = 0;
-    const intervalo = setInterval(function() {
-        porcentaje += 5;
-        barra.style.width = porcentaje + '%';
-        barra.textContent = porcentaje + '%';
-        
-        if (porcentaje >= 100) {
-            clearInterval(intervalo);
-            miWorker.postMessage({ tipo: 'nivel5', datos: datosSimulados });
-        }
-    }, 40);
+    miWorker.postMessage({ tipo: 'nivel5', datos: datosSimulados });
 });
 
 miWorker.onmessage = function(e) {
-    const { tipo, stats } = e.data;
+    const { tipo, stats, progreso } = e.data;
+
+    if (tipo === 'progresoNivel4') {
+        actualizarBarra(document.getElementById('barra-n4'), progreso);
+        return;
+    }
+
+    if (tipo === 'progresoNivel5') {
+        actualizarBarra(document.getElementById('barra-n5'), progreso);
+        return;
+    }
 
     if (tipo === 'resultadoNivel4') {
+        actualizarBarra(document.getElementById('barra-n4'), 100);
+
         document.getElementById('n4-p-temp').textContent = stats.promedioTemperatura.toFixed(2);
         document.getElementById('n4-max-temp').textContent = stats.maximaTemperatura.toFixed(2);
         document.getElementById('n4-min-temp').textContent = stats.minimaTemperatura.toFixed(2);
@@ -256,9 +328,11 @@ miWorker.onmessage = function(e) {
 
         document.getElementById('card-n4-resultados').classList.remove('d-none');
         document.getElementById('btn-n4-avanzar').classList.remove('d-none');
+        return;
     }
 
     if (tipo === 'resultadoNivel5') {
+        actualizarBarra(document.getElementById('barra-n5'), 100);
         estadisticasGlobalesNivel5 = stats;
 
         document.getElementById('n5-validos').textContent = stats.cantidadValidos.toLocaleString();
@@ -284,6 +358,10 @@ miWorker.onmessage = function(e) {
         document.getElementById('btn-n5-exportar').classList.remove('d-none');
         document.getElementById('alert-n5-exito').classList.remove('d-none');
     }
+};
+
+miWorker.onerror = function(error) {
+    console.error('Error en el Web Worker:', error.message);
 };
 
 document.getElementById('btn-n5-exportar').addEventListener('click', function() {
