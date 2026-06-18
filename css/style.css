@@ -123,3 +123,30 @@ body.bg-dark-custom {
     letter-spacing: 1px;
     text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
 }
+
+.card-custom,
+.card-custom .card-body,
+.geo-data-box,
+.bg-inner-dark {
+    color: #e2e8f0;
+}
+
+.card-custom strong,
+.geo-data-box strong,
+.stat-box strong {
+    color: #f8fafc;
+    font-weight: 700;
+}
+
+.geo-data-box span.text-info {
+    color: #22d3ee !important;
+    font-weight: 700;
+}
+
+.text-secondary-light {
+    color: #cbd5e1;
+}
+
+.stat-box {
+    color: #cbd5e1;
+}
